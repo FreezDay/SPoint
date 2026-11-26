@@ -20,9 +20,7 @@ const Configuration: React.FC = () => {
 
     useEffect(() => {
         if (!isAdmin) {
-            api.get('/settings').then((settingsResponse) => {
-                setBusinessName(settingsResponse.data.business_name || '');
-            }).catch(() => setMessage({ type: 'danger', text: 'Não foi possível carregar as definições.' })).finally(() => setLoading(false));
+            setLoading(false);
             return;
         }
         Promise.all([api.get('/staff'), api.get('/settings')]).then(([staffResponse, settingsResponse]) => {
@@ -53,10 +51,7 @@ const Configuration: React.FC = () => {
         return <Container className="py-4">
             <div className="mb-4"><div className="text-uppercase small fw-bold text-primary mb-2">Conta</div><h1 className="h3 fw-bold mb-1">Definições</h1><p className="text-muted mb-0">Atualize os dados do seu perfil. As definições do negócio são geridas pelo administrador.</p></div>
             {message && <Alert variant={message.type} dismissible onClose={() => setMessage(null)}>{message.text}</Alert>}
-            <Row className="g-4">
-                <Col lg={8}><Profile embedded /></Col>
-                <Col lg={4}><Card className="border-0 shadow-sm rounded-4"><Card.Body className="p-4"><div className="d-flex gap-2 align-items-center mb-3 text-primary"><Settings size={20} /><h2 className="h5 fw-bold mb-0">Negócio</h2></div><Form.Label>Nome do espaço (apenas leitura)</Form.Label><Form.Control value={businessName} readOnly /></Card.Body></Card></Col>
-            </Row>
+            <Profile embedded />
         </Container>;
     }
 
