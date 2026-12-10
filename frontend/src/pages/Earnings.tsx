@@ -1,12 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Button, Card, Col, Dropdown, Form, Modal, Row, Spinner, Table } from 'react-bootstrap';
-import { BarChart3, Download, FileSpreadsheet, FileText, Pencil, Percent, Trash2, TrendingUp } from 'lucide-react';
+import { Badge, Button, Card, Col, Dropdown, Form, Modal, Row, Spinner, Table } from 'react-bootstrap';
+import { BarChart3, Download, Eye, FileSpreadsheet, FileText, Pencil, Percent, Trash2, TrendingUp } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import jsPDF from 'jspdf';
 import api from '../lib/api';
 import { useAuthStore } from '../store/useAuthStore';
 
-type EarningsRecord = { id: string; serviceName: string; clientName: string; serviceDate: string; grossAmount: number; staffPercent: number; staffAmount: number; studioPercent: number; studioAmount: number; commissionRate: number | null; commissionAmount: number; netAmount: number; paymentMethod?: string; staffId?: string; staff?: { id?: string; name?: string } };
+type EarningsRecord = { id: string; serviceName: string; clientName: string; serviceDate: string; grossAmount: number; staffPercent: number; staffAmount: number; studioPercent: number; studioAmount: number; commissionRate: number | null; commissionAmount: number; netAmount: number; paymentMethod?: string; staffId?: string; deletedAt?: string | null; deletedById?: string | null; staff?: { id?: string; name?: string } };
 type EarningsData = { commissionRate: number | null; periods: { days: number; total: number; staffTotal: number; studioTotal: number; count: number }[]; chart: { date: string; total: number }[]; records: EarningsRecord[]; paymentBreakdown: { paymentMethod: string; count: number }[] };
 
 const currency = (value: number) => new Intl.NumberFormat('pt-PT', { style: 'currency', currency: 'EUR' }).format(value);
@@ -91,11 +91,13 @@ const Earnings: React.FC = () => {
         api.get('/service-records/earnings').then((response) => setData(response.data)).finally(() => setLoading(false));
     }, []);
 
+    const activeRecords = data?.records.filter((record) => !record.deletedAt) || [];
+
     const chartSeries = useMemo(() => {
         if (!data) return [];
         if (chartGranularity === 'day') return data.chart.slice(-selectedDays).map((point) => ({ label: point.date, total: Number(point.total) }));
         const grouped = new Map<string, number>();
-        data.records.forEach((record) => {
+        activeRecords.forEach((record) => {
             const date = new Date(record.serviceDate);
             const key = chartGranularity === 'month'
                 ? `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`
@@ -123,16 +125,16 @@ const Earnings: React.FC = () => {
     const chartArea = chartGeometry.length ? `0,100 ${chartPoints} 100,100` : '';
     const chartMax = useMemo(() => Math.max(...chartSeries.map((point) => point.total), 1), [chartSeries]);
 
-    const recordsGrossTotal = data?.records.reduce((sum, record) => sum + Number(record.grossAmount), 0) || 0;
-    const recordsTotal = isAdmin ? recordsGrossTotal : data?.records.reduce((sum, record) => sum + Number(record.netAmount), 0) || 0;
-    const recordsStaffTotal = data?.records.reduce((sum, record) => sum + Number(record.staffAmount), 0) || 0;
-    const recordsStudioTotal = data?.records.reduce((sum, record) => sum + Number(record.studioAmount), 0) || 0;
+    const recordsGrossTotal = activeRecords.reduce((sum, record) => sum + Number(record.grossAmount), 0);
+    const recordsTotal = isAdmin ? recordsGrossTotal : activeRecords.reduce((sum, record) => sum + Number(record.netAmount), 0);
+    const recordsStaffTotal = activeRecords.reduce((sum, record) => sum + Number(record.staffAmount), 0);
+    const recordsStudioTotal = activeRecords.reduce((sum, record) => sum + Number(record.studioAmount), 0);
 
     const exportCsv = () => {
         if (!data) return;
         const rows = isAdmin
-            ? [['Serviço', 'Cliente', 'Staff', 'Data', 'Total', 'Staff %', 'Parte staff', 'Admin %', 'Parte admin'], ...data.records.map((record) => [record.serviceName, record.clientName, record.staff?.name || '', dateLabel(record.serviceDate), record.grossAmount.toFixed(2), `${record.staffPercent}%`, record.staffAmount.toFixed(2), `${record.studioPercent}%`, record.studioAmount.toFixed(2)]), [], ['TOTAL', '', '', '', recordsTotal.toFixed(2), '', recordsStaffTotal.toFixed(2), '', recordsStudioTotal.toFixed(2)]]
-            : [['Serviço', 'Cliente', 'Staff', 'Data', 'Valor ganho', 'Valor líquido'], ...data.records.map((record) => [record.serviceName, record.clientName, record.staff?.name || '', dateLabel(record.serviceDate), record.grossAmount.toFixed(2), record.netAmount.toFixed(2)]), [], ['TOTAL', '', '', '', '', recordsTotal.toFixed(2)]];
+            ? [['Serviço', 'Cliente', 'Staff', 'Data', 'Total', 'Staff %', 'Parte staff', 'Admin %', 'Parte admin'], ...activeRecords.map((record) => [record.serviceName, record.clientName, record.staff?.name || '', dateLabel(record.serviceDate), record.grossAmount.toFixed(2), `${record.staffPercent}%`, record.staffAmount.toFixed(2), `${record.studioPercent}%`, record.studioAmount.toFixed(2)]), [], ['TOTAL', '', '', '', recordsTotal.toFixed(2), '', recordsStaffTotal.toFixed(2), '', recordsStudioTotal.toFixed(2)]]
+            : [['Serviço', 'Cliente', 'Staff', 'Data', 'Valor ganho', 'Valor líquido'], ...activeRecords.map((record) => [record.serviceName, record.clientName, record.staff?.name || '', dateLabel(record.serviceDate), record.grossAmount.toFixed(2), record.netAmount.toFixed(2)]), [], ['TOTAL', '', '', '', '', recordsTotal.toFixed(2)]];
         const csv = rows.map((row) => row.map((cell) => `"${String(cell).replaceAll('"', '""')}"`).join(';')).join('\n');
         const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8;' });
         const url = URL.createObjectURL(blob);
@@ -141,7 +143,7 @@ const Earnings: React.FC = () => {
 
     const exportExcel = () => {
         if (!data) return;
-        const rows: Record<string, string | number | undefined>[] = data.records.map((record) => isAdmin
+        const rows: Record<string, string | number | undefined>[] = activeRecords.map((record) => isAdmin
             ? ({ Serviço: record.serviceName, Cliente: record.clientName, Staff: record.staff?.name || '', Data: dateLabel(record.serviceDate), Total: record.grossAmount, 'Staff %': record.staffPercent, 'Parte staff': record.staffAmount, 'Admin %': record.studioPercent, 'Parte admin': record.studioAmount })
             : ({ Serviço: record.serviceName, Cliente: record.clientName, Staff: record.staff?.name || '', Data: dateLabel(record.serviceDate), 'Valor ganho': record.grossAmount, 'Valor líquido': record.netAmount }));
         rows.push(isAdmin
@@ -156,7 +158,7 @@ const Earnings: React.FC = () => {
         const pdf = new jsPDF();
         pdf.setFontSize(18); pdf.text('Ganhos', 14, 18); pdf.setFontSize(10); if (isAdmin) pdf.text('Total cobrado e divisão por profissional', 14, 26);
         let y = 38; pdf.setFont('helvetica', 'bold'); pdf.text('Serviço', 14, y); pdf.text('Cliente', 52, y); pdf.text('Data', 92, y); pdf.text(isAdmin ? 'Total' : 'Ganho', 124, y); pdf.text(isAdmin ? 'Admin / equipa' : 'Líquido', 154, y); pdf.setFont('helvetica', 'normal');
-        data.records.forEach((record) => { y += 7; if (y > 282) { pdf.addPage(); y = 18; } pdf.text(record.serviceName.slice(0, 17), 14, y); pdf.text(record.clientName.slice(0, 17), 52, y); pdf.text(dateLabel(record.serviceDate), 92, y); pdf.text(currency(record.grossAmount), 124, y); pdf.text(isAdmin ? `A${record.studioPercent}% ${record.studioAmount.toFixed(2)} / E${record.staffPercent}% ${record.staffAmount.toFixed(2)}` : currency(record.netAmount), 154, y); });
+        activeRecords.forEach((record) => { y += 7; if (y > 282) { pdf.addPage(); y = 18; } pdf.text(record.serviceName.slice(0, 17), 14, y); pdf.text(record.clientName.slice(0, 17), 52, y); pdf.text(dateLabel(record.serviceDate), 92, y); pdf.text(currency(record.grossAmount), 124, y); pdf.text(isAdmin ? `A${record.studioPercent}% ${record.studioAmount.toFixed(2)} / E${record.staffPercent}% ${record.staffAmount.toFixed(2)}` : currency(record.netAmount), 154, y); });
         y += 10; if (y > 282) { pdf.addPage(); y = 18; } pdf.setFont('helvetica', 'bold'); pdf.text(isAdmin ? `TOTAL ${currency(recordsTotal)} · ADMIN ${currency(recordsStudioTotal)} · EQUIPA ${currency(recordsStaffTotal)}` : `TOTAL LÍQUIDO: ${currency(recordsTotal)}`, 14, y);
         pdf.save('ganhos.pdf');
     };
@@ -170,33 +172,33 @@ const Earnings: React.FC = () => {
         <Card className="border-0 shadow-sm rounded-4 mb-4"><Card.Body className="p-4"><div className="d-flex justify-content-between align-items-center mb-3"><div><h2 className="h5 fw-bold mb-1">Evolução dos ganhos</h2><p className="small text-muted mb-0">Totais líquidos por {chartGranularity === 'day' ? 'dia' : chartGranularity === 'week' ? 'semana' : 'mês'}</p></div><div className="d-flex align-items-center gap-2"><div className="btn-group btn-group-sm"><button className={`btn ${chartGranularity === 'day' ? 'btn-primary' : 'btn-outline-primary'}`} onClick={() => { setChartGranularity('day'); setHoveredPoint(null); }}>Dia</button><button className={`btn ${chartGranularity === 'week' ? 'btn-primary' : 'btn-outline-primary'}`} onClick={() => { setChartGranularity('week'); setHoveredPoint(null); }}>Semana</button><button className={`btn ${chartGranularity === 'month' ? 'btn-primary' : 'btn-outline-primary'}`} onClick={() => { setChartGranularity('month'); setHoveredPoint(null); }}>Mês</button></div><div className="text-primary"><TrendingUp size={22} /></div></div></div><div className="earnings-chart" onMouseLeave={() => setHoveredPoint(null)}><div className="earnings-chart-body"><div className="earnings-y-axis"><span>{currency(chartMax)}</span><span>{currency(chartMax / 2)}</span><span>{currency(0)}</span></div><div className="earnings-plot"><svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label={`Gráfico de ganhos por ${chartGranularity}`}><line x1="0" y1="14" x2="100" y2="14" stroke="currentColor" opacity=".1" /><line x1="0" y1="57" x2="100" y2="57" stroke="currentColor" opacity=".1" /><line x1="0" y1="100" x2="100" y2="100" stroke="currentColor" opacity=".18" /><polygon points={chartArea} fill="currentColor" opacity=".1" /><polyline points={chartPoints} fill="none" stroke="currentColor" strokeWidth="1.8" vectorEffect="non-scaling-stroke" />{chartGeometry.map((point, index) => <circle key={`${point.date}-${index}`} cx={point.x} cy={point.y} r={hoveredPoint === index ? 2.2 : 1.2} fill="currentColor" stroke="#fff" strokeWidth=".8" vectorEffect="non-scaling-stroke" onMouseEnter={() => setHoveredPoint(index)} />)}</svg>{hoveredPoint !== null && chartGeometry[hoveredPoint] && <div className="earnings-tooltip" style={{ left: `${chartGeometry[hoveredPoint].x}%`, top: `${chartGeometry[hoveredPoint].y}%` }}><strong>{chartGranularity === 'day' ? dateLabel(chartGeometry[hoveredPoint].date) : chartGeometry[hoveredPoint].date}</strong><span>{currency(chartGeometry[hoveredPoint].value)}</span></div>}</div></div><div className="d-flex justify-content-between small text-muted mt-2"><span>{chartGranularity === 'day' ? `${selectedDays} dias atrás` : chartGranularity === 'week' ? 'Semanas anteriores' : 'Meses anteriores'}</span><span>Atual</span></div></div></Card.Body></Card>
         <Card className="border-0 shadow-sm rounded-4 mb-4"><Card.Body className="p-4"><div className="d-flex justify-content-between align-items-center mb-3"><div><h2 className="h5 fw-bold mb-1">Histórico diário</h2><p className="small text-muted mb-0">Total {isAdmin ? 'bruto' : 'líquido'} de cada dia dos últimos 30 dias.</p></div><span className="fw-bold text-primary">{currency(data.chart.reduce((sum, point) => sum + point.total, 0))}</span></div><div className="table-responsive" style={{ maxHeight: 360 }}><Table hover className="align-middle mb-0"><thead className="table-light"><tr><th>Dia</th><th className="text-end">Total {isAdmin ? 'bruto' : 'líquido'}</th></tr></thead><tbody>{[...data.chart].reverse().map((point) => <tr key={point.date}><td>{dateLabel(point.date)}</td><td className="text-end fw-semibold">{currency(point.total)}</td></tr>)}</tbody></Table></div></Card.Body></Card>
         <Card className="border-0 shadow-sm rounded-4 mb-4"><Card.Body className="p-4"><div className="mb-3"><h2 className="h5 fw-bold mb-1">Serviços por pagamento</h2><p className="small text-muted mb-0">Quantidade de serviços por método de pagamento.</p></div><Table hover className="align-middle mb-0"><thead className="table-light"><tr><th>Método</th><th className="text-end">Serviços</th></tr></thead><tbody>{data.paymentBreakdown.map((item, index) => <tr key={item.paymentMethod}><td><span className="payment-marker" style={{ backgroundColor: ['#0d6efd', '#198754', '#6f42c1', '#fd7e14'][index] }} />{item.paymentMethod}</td><td className="text-end fw-bold">{item.count}</td></tr>)}</tbody></Table></Card.Body></Card>
-        <Card className="border-0 shadow-sm rounded-4"><Card.Body className="p-4"><div className="d-flex justify-content-between align-items-center mb-3"><div className="d-flex align-items-center gap-2"><BarChart3 size={20} className="text-primary" /><h2 className="h5 fw-bold mb-0">Registo de serviços</h2></div>{isAdmin && <span className="small text-muted"><Percent size={14} /> Divisão por profissional</span>}</div><div className="table-responsive"><Table hover className="align-middle mb-0"><thead><tr><th>Serviço</th>{isAdmin && <th>Staff</th>}<th>Cliente</th><th>Data</th><th className="text-end">{isAdmin ? 'Total (100%)' : 'Valor ganho'}</th><th className="text-end">{isAdmin ? 'Admin / equipa' : 'Valor líquido'}</th>{isAdmin && <th className="text-end">Ações</th>}</tr></thead><tbody>{data.records.map((record) => <tr key={record.id}>
-        <td className="fw-semibold">{record.serviceName}</td>
+        <Card className="border-0 shadow-sm rounded-4"><Card.Body className="p-4"><div className="d-flex justify-content-between align-items-center mb-3"><div className="d-flex align-items-center gap-2"><BarChart3 size={20} className="text-primary" /><h2 className="h5 fw-bold mb-0">Registo de serviços</h2></div>{isAdmin && <span className="small text-muted"><Percent size={14} /> Divisão por profissional</span>}</div><div className="table-responsive"><Table hover className="align-middle mb-0"><thead><tr><th>Serviço</th>{isAdmin && <th>Staff</th>}<th>Cliente</th><th>Data</th><th className="text-end">{isAdmin ? 'Total (100%)' : 'Valor ganho'}</th><th className="text-end">{isAdmin ? 'Admin / equipa' : 'Valor líquido'}</th><th className="text-end">Ações</th></tr></thead><tbody>{data.records.map((record) => <tr key={record.id} className={record.deletedAt ? 'table-secondary text-muted' : ''}>
+        <td className="fw-semibold">{record.serviceName}{record.deletedAt && <><br /><Badge bg="secondary" className="mt-1">Deleted</Badge></>}</td>
         {user?.role === 'ADMIN' && <td>{record.staff?.name || 'Admin'}</td>}
         <td>{record.clientName}</td>
         <td className="text-muted">{dateLabel(record.serviceDate)}</td>
         <td className="text-end">{currency(record.grossAmount)}</td>
         {isAdmin ? <td className="small"><div>Admin: {record.studioPercent}% · {currency(record.studioAmount)}</div><div>Equipa: {record.staffPercent}% · {currency(record.staffAmount)}</div></td> : <td className="text-end fw-bold">{currency(record.netAmount)}</td>}
-        {isAdmin && <td className="text-end"><div className="d-inline-flex gap-1"><Button variant="outline-primary" size="sm" onClick={() => openEdit(record)} title="Editar"><Pencil size={14} /></Button><Button variant="outline-danger" size="sm" onClick={() => setConfirmDeleteId(record.id)} title="Eliminar"><Trash2 size={14} /></Button></div></td>}
+        <td className="text-end"><div className="d-inline-flex gap-1">{record.deletedAt ? <Button variant="outline-secondary" size="sm" onClick={() => openEdit(record)} title="Consultar registo eliminado"><Eye size={14} /></Button> : <><Button variant="outline-primary" size="sm" onClick={() => openEdit(record)} title="Editar"><Pencil size={14} /></Button><Button variant="outline-danger" size="sm" onClick={() => setConfirmDeleteId(record.id)} title="Eliminar"><Trash2 size={14} /></Button></>}</div></td>
     </tr>)}</tbody><tfoot><tr><th colSpan={isAdmin ? 4 : 3}>TOTAL</th><th className="text-end">{currency(recordsTotal)}</th>{isAdmin ? <><th className="small">Admin: {currency(recordsStudioTotal)} · Equipa: {currency(recordsStaffTotal)}</th><th /></> : <th className="text-end">{currency(recordsTotal)}</th>}</tr></tfoot></Table></div>{data.records.length === 0 && <div className="text-center py-5 text-muted">Ainda não existem serviços registados.</div>}</Card.Body></Card>
         <style>{`.earnings-chart { height: 240px; color: #0d6efd; } .earnings-chart-body { height: 210px; display: flex; gap: 10px; } .earnings-y-axis { width: 58px; display: flex; flex-direction: column; justify-content: space-between; align-items: flex-end; color: #6c757d; font-size: .7rem; padding: 2px 0; } .earnings-plot { position: relative; flex: 1; min-width: 0; } .earnings-plot svg { width: 100%; height: 210px; overflow: visible; } .earnings-tooltip { position: absolute; transform: translate(-50%, -115%); z-index: 2; pointer-events: none; display: flex; flex-direction: column; gap: 2px; background: #172033; color: #fff; padding: 7px 10px; border-radius: 8px; font-size: .72rem; white-space: nowrap; box-shadow: 0 8px 20px rgba(15, 23, 42, .2); } .earnings-tooltip span { color: #8ff0c2; font-weight: 700; } .payment-marker { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 8px; }`}</style>
       
 {pageNotice && <div className='alert alert-danger py-2 small'>{pageNotice}</div>}
 <Modal show={!!editing} onHide={() => setEditing(null)} centered>
-  <Modal.Header closeButton><Modal.Title>Editar registo de serviço</Modal.Title></Modal.Header>
+  <Modal.Header closeButton><Modal.Title>{editing?.deletedAt ? 'Consultar registo eliminado' : 'Editar registo de serviço'}</Modal.Title></Modal.Header>
   <Modal.Body>
     <Form>
-      <Form.Group className='mb-3'><Form.Label>Serviço</Form.Label><Form.Control type='text' value={editForm.serviceName} onChange={(e) => setEditForm({ ...editForm, serviceName: e.target.value })} /></Form.Group>
-      <Form.Group className='mb-3'><Form.Label>Cliente</Form.Label><Form.Control type='text' value={editForm.clientName} onChange={(e) => setEditForm({ ...editForm, clientName: e.target.value })} /></Form.Group>
-      <Form.Group className='mb-3'><Form.Label>Data</Form.Label><Form.Control type='date' value={editForm.serviceDate} onChange={(e) => setEditForm({ ...editForm, serviceDate: e.target.value })} /></Form.Group>
-      <Form.Group className='mb-3'><Form.Label>Valor (€)</Form.Label><Form.Control type='number' step='0.01' min='0' value={editForm.amount} onChange={(e) => setEditForm({ ...editForm, amount: e.target.value })} /></Form.Group>
-      <Form.Group className='mb-3'><Form.Label>Método de pagamento</Form.Label><Form.Select value={editForm.paymentMethod} onChange={(e) => setEditForm({ ...editForm, paymentMethod: e.target.value })}><option>Cartão</option><option>Dinheiro</option><option>MB WAY</option><option>Multibanco</option></Form.Select></Form.Group>
-      {isAdmin && <Form.Group className='mb-3'><Form.Label>Staff</Form.Label><Form.Select value={editForm.staffId} onChange={(e) => setEditForm({ ...editForm, staffId: e.target.value })}><option value=''>—</option>{staffOptions.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Form.Select></Form.Group>}
+      <Form.Group className='mb-3'><Form.Label>Serviço</Form.Label><Form.Control type='text' value={editForm.serviceName} onChange={(e) => setEditForm({ ...editForm, serviceName: e.target.value })} disabled={!!editing?.deletedAt} /></Form.Group>
+      <Form.Group className='mb-3'><Form.Label>Cliente</Form.Label><Form.Control type='text' value={editForm.clientName} onChange={(e) => setEditForm({ ...editForm, clientName: e.target.value })} disabled={!!editing?.deletedAt} /></Form.Group>
+      <Form.Group className='mb-3'><Form.Label>Data</Form.Label><Form.Control type='date' value={editForm.serviceDate} onChange={(e) => setEditForm({ ...editForm, serviceDate: e.target.value })} disabled={!!editing?.deletedAt} /></Form.Group>
+      <Form.Group className='mb-3'><Form.Label>Valor (€)</Form.Label><Form.Control type='number' step='0.01' min='0' value={editForm.amount} onChange={(e) => setEditForm({ ...editForm, amount: e.target.value })} disabled={!!editing?.deletedAt} /></Form.Group>
+      <Form.Group className='mb-3'><Form.Label>Método de pagamento</Form.Label><Form.Select value={editForm.paymentMethod} onChange={(e) => setEditForm({ ...editForm, paymentMethod: e.target.value })} disabled={!!editing?.deletedAt}><option>Cartão</option><option>Dinheiro</option><option>MB WAY</option><option>Multibanco</option></Form.Select></Form.Group>
+      {isAdmin && <Form.Group className='mb-3'><Form.Label>Staff</Form.Label><Form.Select value={editForm.staffId} onChange={(e) => setEditForm({ ...editForm, staffId: e.target.value })} disabled={!!editing?.deletedAt}><option value=''>—</option>{staffOptions.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Form.Select></Form.Group>}
     </Form>
   </Modal.Body>
   <Modal.Footer>
-    <Button variant='secondary' onClick={() => setEditing(null)}>Cancelar</Button>
-    <Button variant='primary' onClick={saveEdit} disabled={saving}>{saving ? 'A guardar…' : 'Guardar'}</Button>
+    <Button variant='secondary' onClick={() => setEditing(null)}>{editing?.deletedAt ? 'Fechar' : 'Cancelar'}</Button>
+    {!editing?.deletedAt && <Button variant='primary' onClick={saveEdit} disabled={saving}>{saving ? 'A guardar…' : 'Guardar'}</Button>}
   </Modal.Footer>
 </Modal>
 <Modal show={!!confirmDeleteId} onHide={() => setConfirmDeleteId(null)} centered>

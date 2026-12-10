@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
+import { ForbiddenException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma.service';
 import { CreateServiceRecordDto } from './dto/create-service-record.dto';
 import { UpdateServiceRecordDto } from './dto/update-service-record.dto';
@@ -9,7 +9,6 @@ export class ServiceRecordsService {
   constructor(private prisma: PrismaService) {}
 
   async create(dto: CreateServiceRecordDto, currentUser: { id: string; role: string }) {
-    // Default artist is the studio owner (ADMIN = Maksym).
     const admin = await this.prisma.user.findFirst({
       where: { role: 'ADMIN' },
       orderBy: { createdAt: 'asc' },
@@ -35,13 +34,13 @@ export class ServiceRecordsService {
     });
   }
 
-  async update(id: string, dto: UpdateServiceRecordDto) {
+  async update(id: string, dto: UpdateServiceRecordDto, currentUser: { id: string; role: string }) {
     const existing = await this.prisma.serviceRecord.findUnique({ where: { id } });
     if (!existing) throw new ForbiddenException('Service record not found');
-    if (existing.sessionId) {
-      throw new BadRequestException('Este valor vem de uma sessão do CRM — altere-o na sessão do projeto');
+    if (existing.deletedAt) throw new ForbiddenException('Deleted service records are read-only');
+    if (currentUser.role === 'STAFF' && existing.staffId !== currentUser.id) {
+      throw new ForbiddenException('You can only edit your own service records');
     }
-
     let staffId = dto.staffId ?? existing.staffId;
     if (dto.staffId && dto.staffId !== existing.staffId) {
       const staff = await this.prisma.user.findUnique({ where: { id: staffId } });
@@ -63,20 +62,17 @@ export class ServiceRecordsService {
     });
   }
 
-  async remove(id: string) {
+  async remove(id: string, currentUser: { id: string; role: string }) {
     const existing = await this.prisma.serviceRecord.findUnique({ where: { id } });
     if (!existing) throw new ForbiddenException('Service record not found');
-    if (!existing.sessionId) {
-      return this.prisma.serviceRecord.delete({ where: { id } });
+    if (currentUser.role === 'STAFF' && existing.staffId !== currentUser.id) {
+      throw new ForbiddenException('You can only delete your own service records');
     }
-    // CRM-linked record: removing it from Ganhos voids the payment on the
-    // session (value, method and link are cleared together).
-    return this.prisma.$transaction(async (tx) => {
-      await tx.tattooSession.update({
-        where: { id: existing.sessionId! },
-        data: { amount: null, paymentMethod: null, keepPercent: null },
-      });
-      return tx.serviceRecord.delete({ where: { id } });
+    if (existing.deletedAt) return existing;
+    return this.prisma.serviceRecord.update({
+      where: { id },
+      data: { deletedAt: new Date(), deletedById: currentUser.id },
+      include: { staff: { select: { id: true, name: true } } },
     });
   }
 
@@ -98,7 +94,6 @@ export class ServiceRecordsService {
       take: 500,
       include: {
         staff: { select: { name: true, role: true } },
-        session: { select: { id: true, sessionNumber: true, projectId: true } },
       },
     });
     const rate = currentUser.role === 'ADMIN' ? null : Number(rates[currentUser.id]) || 0;
@@ -109,12 +104,13 @@ export class ServiceRecordsService {
     const netAmount = (record: { amount: unknown; staffId: string; keepPercent?: unknown }) => split(record).staffAmount;
     const displayedAmount = (record: { amount: unknown; staffId: string; keepPercent?: unknown }) =>
       currentUser.role === 'ADMIN' ? roundMoney(Number(record.amount)) : netAmount(record);
+    const activeRecords = records.filter((record) => !record.deletedAt);
     const now = new Date();
     const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     const periods = [1, 7, 15, 30].map((days) => {
       const start = new Date(startOfToday);
       start.setDate(start.getDate() - days + 1);
-      const periodRecords = records.filter((record) => record.serviceDate >= start);
+      const periodRecords = activeRecords.filter((record) => record.serviceDate >= start);
       return {
         days,
         total: roundMoney(periodRecords.reduce((sum, record) => sum + displayedAmount(record), 0)),
@@ -130,13 +126,13 @@ export class ServiceRecordsService {
       nextDate.setDate(date.getDate() + 1);
       return {
         date: date.toISOString().slice(0, 10),
-        total: roundMoney(records.filter((record) => record.serviceDate >= date && record.serviceDate < nextDate).reduce((sum, record) => sum + displayedAmount(record), 0)),
+        total: roundMoney(activeRecords.filter((record) => record.serviceDate >= date && record.serviceDate < nextDate).reduce((sum, record) => sum + displayedAmount(record), 0)),
       };
     });
     const paymentMethods = ['Cartão', 'Dinheiro', 'MB WAY', 'Multibanco'];
     const paymentBreakdown = paymentMethods.map((paymentMethod) => ({
       paymentMethod,
-      count: records.filter((record) => record.paymentMethod === paymentMethod).length,
+      count: activeRecords.filter((record) => record.paymentMethod === paymentMethod).length,
     }));
 
     return {
@@ -146,9 +142,6 @@ export class ServiceRecordsService {
       paymentBreakdown,
       records: records.map((record) => ({
         ...record,
-        sessionId: record.session?.id ?? null,
-        sessionNumber: record.session?.sessionNumber ?? null,
-        projectId: record.session?.projectId ?? null,
         ...split(record),
         keepPercent: record.keepPercent !== null && record.keepPercent !== undefined ? Number(record.keepPercent) : null,
         commissionRate: split(record).studioPercent,

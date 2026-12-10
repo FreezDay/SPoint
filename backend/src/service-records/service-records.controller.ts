@@ -31,14 +31,14 @@ export class ServiceRecordsController {
   }
 
   @Patch(':id')
-  @Roles('ADMIN')
-  update(@Param('id') id: string, @Body() dto: UpdateServiceRecordDto) {
-    return this.serviceRecordsService.update(id, dto);
+  @Roles('ADMIN', 'STAFF')
+  update(@Param('id') id: string, @Body() dto: UpdateServiceRecordDto, @Request() req: any) {
+    return this.serviceRecordsService.update(id, dto, req.user);
   }
 
   @Delete(':id')
-  @Roles('ADMIN')
-  remove(@Param('id') id: string) {
-    return this.serviceRecordsService.remove(id);
+  @Roles('ADMIN', 'STAFF')
+  remove(@Param('id') id: string, @Request() req: any) {
+    return this.serviceRecordsService.remove(id, req.user);
   }
 }

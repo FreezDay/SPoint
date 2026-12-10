@@ -145,10 +145,11 @@ const Dashboard: React.FC = () => {
                                     </thead>
                                     <tbody>
                                         {stats.recentServices.map((service: any) => (
-                                            <tr key={service.id}>
+                                            <tr key={service.id} className={service.deletedAt ? 'table-secondary text-muted' : ''}>
                                                 <td>
                                                     <span className="fw-medium">{service.serviceName}</span>
                                                     <div className="small text-muted">{service.clientName}</div>
+                                                    {service.deletedAt && <Badge bg="secondary" className="mt-1">Deleted</Badge>}
                                                 </td>
                                                 <td className="text-muted">{service.staff?.name || 'Admin'}</td>
                                                 <td className="text-muted">

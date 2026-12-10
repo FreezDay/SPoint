@@ -15,15 +15,31 @@ interface AuthState {
     logout: () => void;
 }
 
-export const useAuthStore = create<AuthState>((set) => ({
-    user: null,
-    token: localStorage.getItem('token'),
-    login: (user, token) => {
-        localStorage.setItem('token', token);
-        set({ user, token });
-    },
-    logout: () => {
-        localStorage.removeItem('token');
-        set({ user: null, token: null });
-    },
-}));
+const savedUser = localStorage.getItem('user');
+
+export const useAuthStore = create<AuthState>((set) => {
+    const syncFromStorage = (event: StorageEvent) => {
+        if (event.key === 'token' || event.key === 'user') {
+            const token = localStorage.getItem('token');
+            const rawUser = localStorage.getItem('user');
+            set({ token, user: rawUser ? JSON.parse(rawUser) : null });
+        }
+    };
+
+    window.addEventListener('storage', syncFromStorage);
+
+    return {
+        user: savedUser ? JSON.parse(savedUser) : null,
+        token: localStorage.getItem('token'),
+        login: (user, token) => {
+            localStorage.setItem('token', token);
+            localStorage.setItem('user', JSON.stringify(user));
+            set({ user, token });
+        },
+        logout: () => {
+            localStorage.removeItem('token');
+            localStorage.removeItem('user');
+            set({ user: null, token: null });
+        },
+    };
+});
