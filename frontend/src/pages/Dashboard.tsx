@@ -37,6 +37,15 @@ const Dashboard: React.FC = () => {
 
     useEffect(() => {
         fetchStats();
+        const storageRefresh = (event: StorageEvent) => {
+            if (event.key === 'service-registers-changed') fetchStats();
+        };
+        window.addEventListener('storage', storageRefresh);
+        window.addEventListener('service-registers-changed', fetchStats);
+        return () => {
+            window.removeEventListener('storage', storageRefresh);
+            window.removeEventListener('service-registers-changed', fetchStats);
+        };
     }, []);
 
     const openEdit = (service: any) => {
@@ -77,8 +86,17 @@ const Dashboard: React.FC = () => {
         setSaving(true);
         setPageNotice('');
         try {
-            await api.delete(`/service-records/${confirmDeleteId}`);
+            const response = await api.delete(`/service-records/${confirmDeleteId}`);
+            const deletedRecord = response.data;
+            setStats((current: any) => ({
+                ...current,
+                recentServices: (current.recentServices || []).map((service: any) => service.id === confirmDeleteId
+                    ? { ...service, deletedAt: deletedRecord.deletedAt }
+                    : service),
+            }));
             await fetchStats();
+            window.dispatchEvent(new CustomEvent('service-registers-changed'));
+            localStorage.setItem('service-registers-changed', String(Date.now()));
             setConfirmDeleteId(null);
         } catch (error: any) {
             setPageNotice(error?.response?.data?.message || 'Erro ao eliminar o registo.');

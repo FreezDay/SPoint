@@ -16,7 +16,7 @@ export class ReportsService {
     const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
     const ownership = currentUser.role === 'ADMIN' ? {} : { staffId: currentUser.id };
     const [recentServices, commissionSetting, records] = await Promise.all([
-      this.prisma.serviceRecord.findMany({ where: ownership, take: 8, orderBy: { serviceDate: 'desc' }, include: { staff: { select: { name: true, role: true } } } }),
+      this.prisma.serviceRecord.findMany({ where: ownership, take: 100, orderBy: { serviceDate: 'desc' }, include: { staff: { select: { name: true, role: true } } } }),
       this.prisma.globalSetting.findUnique({ where: { key: 'staff_commission_rates' } }),
       this.prisma.serviceRecord.findMany({ where: ownership, select: { serviceName: true, amount: true, staffId: true, serviceDate: true, keepPercent: true, deletedAt: true, staff: { select: { name: true, role: true } } } }),
     ]);

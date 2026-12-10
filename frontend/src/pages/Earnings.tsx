@@ -77,8 +77,17 @@ const Earnings: React.FC = () => {
         setSaving(true);
         setPageNotice('');
         try {
-            await api.delete('/service-records/' + confirmDeleteId);
+            const response = await api.delete('/service-records/' + confirmDeleteId);
+            const deletedRecord = response.data;
+            setData((current) => current ? {
+                ...current,
+                records: current.records.map((record) => record.id === confirmDeleteId
+                    ? { ...record, deletedAt: deletedRecord.deletedAt, deletedById: deletedRecord.deletedById }
+                    : record),
+            } : current);
             await refreshEarnings();
+            window.dispatchEvent(new CustomEvent('service-registers-changed'));
+            localStorage.setItem('service-registers-changed', String(Date.now()));
             setConfirmDeleteId(null);
         } catch (error: any) {
             setPageNotice(error?.response?.data?.message || 'Erro ao eliminar o registo. Tente novamente.');
@@ -88,7 +97,12 @@ const Earnings: React.FC = () => {
     };
 
     useEffect(() => {
-        api.get('/service-records/earnings').then((response) => setData(response.data)).finally(() => setLoading(false));
+        const refresh = () => {
+            api.get('/service-records/earnings').then((response) => setData(response.data)).finally(() => setLoading(false));
+        };
+        refresh();
+        window.addEventListener('service-registers-changed', refresh);
+        return () => window.removeEventListener('service-registers-changed', refresh);
     }, []);
 
     const activeRecords = data?.records.filter((record) => !record.deletedAt) || [];
