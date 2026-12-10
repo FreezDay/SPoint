@@ -14,7 +14,7 @@ export class ReportsService {
     const startOfWeek = new Date(startOfDay);
     startOfWeek.setDate(startOfDay.getDate() - ((startOfDay.getDay() + 6) % 7));
     const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-    const ownership = currentUser.role === 'ADMIN' ? {} : { staffId: currentUser.id };
+    const ownership = {};
     const [recentServices, commissionSetting, records] = await Promise.all([
       this.prisma.serviceRecord.findMany({ where: ownership, take: 8, orderBy: { serviceDate: 'desc' }, include: { staff: { select: { name: true, role: true } } } }),
       this.prisma.globalSetting.findUnique({ where: { key: 'staff_commission_rates' } }),

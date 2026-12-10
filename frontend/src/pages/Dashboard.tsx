@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import api from '../lib/api';
-import { Euro, TrendingUp, ClipboardList } from 'lucide-react';
-import { Row, Col, Card, Container, Spinner, Badge } from 'react-bootstrap';
+import { Euro, TrendingUp, ClipboardList, Pencil, Trash2, Eye } from 'lucide-react';
+import { Row, Col, Card, Container, Spinner, Badge, Button, Modal, Form } from 'react-bootstrap';
 import { useTranslation } from 'react-i18next';
 import { useAuthStore } from '../store/useAuthStore';
 
@@ -29,10 +29,63 @@ const Dashboard: React.FC = () => {
         serviceCounts: { day: [], week: [], month: [] },
     });
     const [loading, setLoading] = useState(true);
+    const [editing, setEditing] = useState<any | null>(null);
+    const [editForm, setEditForm] = useState({ serviceName: '', clientName: '', serviceDate: '', amount: '', paymentMethod: 'Dinheiro' });
+    const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+    const [saving, setSaving] = useState(false);
+    const [pageNotice, setPageNotice] = useState('');
 
     useEffect(() => {
         fetchStats();
     }, []);
+
+    const openEdit = (service: any) => {
+        setEditing(service);
+        setPageNotice('');
+        setEditForm({
+            serviceName: service.serviceName,
+            clientName: service.clientName,
+            serviceDate: String(service.serviceDate || '').slice(0, 10),
+            amount: String(service.amount ?? ''),
+            paymentMethod: service.paymentMethod || 'Dinheiro',
+        });
+    };
+
+    const saveEdit = async () => {
+        if (!editing) return;
+        setSaving(true);
+        setPageNotice('');
+        try {
+            await api.patch(`/service-records/${editing.id}`, {
+                serviceName: editForm.serviceName,
+                clientName: editForm.clientName,
+                serviceDate: editForm.serviceDate,
+                amount: Number(editForm.amount),
+                paymentMethod: editForm.paymentMethod,
+            });
+            await fetchStats();
+            setEditing(null);
+        } catch (error: any) {
+            setPageNotice(error?.response?.data?.message || 'Erro ao guardar o registo.');
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    const removeRecord = async () => {
+        if (!confirmDeleteId) return;
+        setSaving(true);
+        setPageNotice('');
+        try {
+            await api.delete(`/service-records/${confirmDeleteId}`);
+            await fetchStats();
+            setConfirmDeleteId(null);
+        } catch (error: any) {
+            setPageNotice(error?.response?.data?.message || 'Erro ao eliminar o registo.');
+        } finally {
+            setSaving(false);
+        }
+    };
 
     const fetchStats = async () => {
         try {
@@ -141,6 +194,7 @@ const Dashboard: React.FC = () => {
                                             <th>Prestado por</th>
                                             <th>{t('date')}</th>
                                             <th className="text-end">{t('total')}</th>
+                                            <th className="text-end">Ações</th>
                                         </tr>
                                     </thead>
                                     <tbody>
@@ -157,6 +211,18 @@ const Dashboard: React.FC = () => {
                                                 </td>
                                                 <td className="text-end fw-bold">
                                                     €{Number(service.amount).toFixed(2)}
+                                                </td>
+                                                <td className="text-end">
+                                                    <div className="d-inline-flex gap-1">
+                                                        {service.deletedAt ? (
+                                                            <Button variant="outline-secondary" size="sm" onClick={() => openEdit(service)} title="Consultar registo eliminado"><Eye size={14} /></Button>
+                                                        ) : (
+                                                            <>
+                                                                <Button variant="outline-primary" size="sm" onClick={() => openEdit(service)} title="Editar"><Pencil size={14} /></Button>
+                                                                <Button variant="outline-danger" size="sm" onClick={() => setConfirmDeleteId(service.id)} title="Eliminar"><Trash2 size={14} /></Button>
+                                                            </>
+                                                        )}
+                                                    </div>
                                                 </td>
                                             </tr>
                                         ))}
@@ -180,6 +246,33 @@ const Dashboard: React.FC = () => {
                     </Card>
                 </Col>
             </Row>
+            {pageNotice && <div className="alert alert-danger py-2 small">{pageNotice}</div>}
+            <Modal show={!!editing} onHide={() => setEditing(null)} centered>
+                <Modal.Header closeButton>
+                    <Modal.Title>{editing?.deletedAt ? 'Consultar registo eliminado' : 'Editar registo de serviço'}</Modal.Title>
+                </Modal.Header>
+                <Modal.Body>
+                    <Form>
+                        <Form.Group className="mb-3"><Form.Label>Serviço</Form.Label><Form.Control value={editForm.serviceName} onChange={(event) => setEditForm({ ...editForm, serviceName: event.target.value })} disabled={!!editing?.deletedAt} /></Form.Group>
+                        <Form.Group className="mb-3"><Form.Label>Cliente</Form.Label><Form.Control value={editForm.clientName} onChange={(event) => setEditForm({ ...editForm, clientName: event.target.value })} disabled={!!editing?.deletedAt} /></Form.Group>
+                        <Form.Group className="mb-3"><Form.Label>Data</Form.Label><Form.Control type="date" value={editForm.serviceDate} onChange={(event) => setEditForm({ ...editForm, serviceDate: event.target.value })} disabled={!!editing?.deletedAt} /></Form.Group>
+                        <Form.Group className="mb-3"><Form.Label>Valor (€)</Form.Label><Form.Control type="number" step="0.01" min="0" value={editForm.amount} onChange={(event) => setEditForm({ ...editForm, amount: event.target.value })} disabled={!!editing?.deletedAt} /></Form.Group>
+                        <Form.Group className="mb-3"><Form.Label>Método de pagamento</Form.Label><Form.Select value={editForm.paymentMethod} onChange={(event) => setEditForm({ ...editForm, paymentMethod: event.target.value })} disabled={!!editing?.deletedAt}><option>Cartão</option><option>Dinheiro</option><option>MB WAY</option><option>Multibanco</option></Form.Select></Form.Group>
+                    </Form>
+                </Modal.Body>
+                <Modal.Footer>
+                    <Button variant="secondary" onClick={() => setEditing(null)}>{editing?.deletedAt ? 'Fechar' : 'Cancelar'}</Button>
+                    {!editing?.deletedAt && <Button variant="primary" onClick={saveEdit} disabled={saving}>{saving ? 'A guardar…' : 'Guardar'}</Button>}
+                </Modal.Footer>
+            </Modal>
+            <Modal show={!!confirmDeleteId} onHide={() => setConfirmDeleteId(null)} centered>
+                <Modal.Header closeButton><Modal.Title>Eliminar registo</Modal.Title></Modal.Header>
+                <Modal.Body>Tem a certeza que deseja eliminar este registo de serviço?</Modal.Body>
+                <Modal.Footer>
+                    <Button variant="secondary" onClick={() => setConfirmDeleteId(null)}>Cancelar</Button>
+                    <Button variant="danger" onClick={removeRecord} disabled={saving}>Eliminar</Button>
+                </Modal.Footer>
+            </Modal>
             <style>{`.service-donut { width: 174px; height: 174px; border-radius: 50%; display: grid; place-items: center; } .service-donut-center { width: 112px; height: 112px; border-radius: 50%; background: #fff; display: flex; flex-direction: column; justify-content: center; align-items: center; } .service-donut-center strong { font-size: 1.05rem; } .service-donut-center span { color: #6c757d; font-size: .75rem; } .legend-dot { width: 9px; height: 9px; border-radius: 50%; } .admin-bars { position: relative; min-height: 270px; padding: 10px 0 36px 28px; } .bar-axis-y { position: absolute; inset: 10px auto 48px 0; display: flex; flex-direction: column; justify-content: space-between; color: #6c757d; font-size: .72rem; } .vertical-bars { height: 210px; display: flex; align-items: end; gap: 14px; border-bottom: 1px solid #ced4da; padding: 0 8px; overflow-x: auto; } .vertical-bar-item { min-width: 58px; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: end; } .vertical-bar-value { font-size: .75rem; font-weight: 700; color: #495057; min-height: 18px; } .vertical-bar-track { height: 175px; width: 30px; display: flex; align-items: end; background: #f1f3f5; border-radius: 6px 6px 0 0; overflow: hidden; } .vertical-bar-fill { width: 100%; border-radius: 6px 6px 0 0; transition: height .25s ease; } .vertical-bar-label { margin-top: 8px; font-size: .72rem; color: #495057; text-align: center; max-width: 76px; white-space: normal; }`}</style>
         </div>
     );
