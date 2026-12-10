@@ -2,7 +2,7 @@ import React from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import Login from './pages/Login';
 import Register from './pages/Register';
-import ServiceRegister from './pages/ServiceRegisterNoCrm';
+import ServiceRegister from './pages/ServiceRegister';
 import Earnings from './pages/Earnings';
 import Profile from './pages/Profile';
 import Dashboard from './pages/Dashboard';
@@ -90,7 +90,7 @@ function App() {
           <Route path="earnings" element={<ProtectedRoute roles={['ADMIN', 'STAFF']}><Earnings /></ProtectedRoute>} />
           <Route path="profile" element={<ProtectedRoute roles={['ADMIN', 'STAFF']}><Profile /></ProtectedRoute>} />
           <Route path="configuration" element={
-            <ProtectedRoute><Configuration /></ProtectedRoute>
+            <ProtectedRoute roles={['ADMIN']}><Configuration /></ProtectedRoute>
           } />
         </Route>
       </Routes>

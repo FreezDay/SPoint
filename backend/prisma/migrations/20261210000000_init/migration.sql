@@ -127,6 +127,10 @@ CREATE TABLE "ServiceRecord" (
     "paymentMethod" TEXT NOT NULL,
     "staffId" TEXT NOT NULL,
     "clientId" TEXT,
+    "rateScheme" TEXT,
+    "keepPercent" DECIMAL(65,30),
+    "deletedAt" TIMESTAMP(3),
+    "deletedById" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "ServiceRecord_pkey" PRIMARY KEY ("id")
@@ -254,4 +258,3 @@ ALTER TABLE "_ServiceToStaffProfile" ADD CONSTRAINT "_ServiceToStaffProfile_A_fk
 
 -- AddForeignKey
 ALTER TABLE "_ServiceToStaffProfile" ADD CONSTRAINT "_ServiceToStaffProfile_B_fkey" FOREIGN KEY ("B") REFERENCES "StaffProfile"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-
