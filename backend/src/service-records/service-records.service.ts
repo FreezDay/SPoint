@@ -38,6 +38,9 @@ export class ServiceRecordsService {
     const existing = await this.prisma.serviceRecord.findUnique({ where: { id } });
     if (!existing) throw new ForbiddenException('Service record not found');
     if (existing.deletedAt) throw new ForbiddenException('Deleted service records are read-only');
+    if (currentUser.role === 'STAFF' && existing.staffId !== currentUser.id) {
+      throw new ForbiddenException('You can only edit your own service records');
+    }
     let staffId = dto.staffId ?? existing.staffId;
     if (dto.staffId && dto.staffId !== existing.staffId) {
       const staff = await this.prisma.user.findUnique({ where: { id: staffId } });
@@ -62,6 +65,9 @@ export class ServiceRecordsService {
   async remove(id: string, currentUser: { id: string; role: string }) {
     const existing = await this.prisma.serviceRecord.findUnique({ where: { id } });
     if (!existing) throw new ForbiddenException('Service record not found');
+    if (currentUser.role === 'STAFF' && existing.staffId !== currentUser.id) {
+      throw new ForbiddenException('You can only delete your own service records');
+    }
     if (existing.deletedAt) return existing;
     return this.prisma.serviceRecord.update({
       where: { id },
@@ -72,6 +78,7 @@ export class ServiceRecordsService {
 
   findAll(currentUser: { id: string; role: string }) {
     return this.prisma.serviceRecord.findMany({
+      where: currentUser.role === 'ADMIN' ? {} : { staffId: currentUser.id },
       orderBy: { serviceDate: 'desc' },
       take: 100,
       include: { staff: { select: { id: true, name: true } } },
@@ -82,6 +89,7 @@ export class ServiceRecordsService {
     const setting = await this.prisma.globalSetting.findUnique({ where: { key: 'staff_commission_rates' } });
     const rates = setting ? JSON.parse(setting.value) as Record<string, number> : {};
     const records = await this.prisma.serviceRecord.findMany({
+      where: currentUser.role === 'ADMIN' ? {} : { staffId: currentUser.id },
       orderBy: { serviceDate: 'desc' },
       take: 500,
       include: {
