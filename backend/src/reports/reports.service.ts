@@ -90,7 +90,7 @@ export class ReportsService {
       grossToday: grossFor(startOfDay),
       grossThisWeek: grossFor(startOfWeek),
       grossThisMonth: grossFor(startOfMonth),
-      recentServices: recentServices.map((service) => ({ ...service, amount: displayedAmount(service) })),
+      recentServices: recentServices.map((service) => ({ ...service, amount: displayedAmount(service), canManage: currentUser.role === 'ADMIN' || service.staffId === currentUser.id })),
       chart,
       serviceBreakdown: {
         day: breakdownFor(startOfDay),

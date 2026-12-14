@@ -233,9 +233,9 @@ const Dashboard: React.FC = () => {
                                                 <td className="text-end">
                                                     <div className="d-inline-flex gap-1">
                                                         {service.deletedAt ? (
-                                                            <Button variant="outline-secondary" size="sm" onClick={() => openEdit(service)} title="Consultar registo eliminado"><Eye size={14} /></Button>
+                                                            service.canManage !== false && <Button variant="outline-secondary" size="sm" onClick={() => openEdit(service)} title="Consultar registo eliminado"><Eye size={14} /></Button>
                                                         ) : (
-                                                            <>
+                                                            service.canManage !== false && <>
                                                                 <Button variant="outline-primary" size="sm" onClick={() => openEdit(service)} title="Editar"><Pencil size={14} /></Button>
                                                                 <Button variant="outline-danger" size="sm" onClick={() => setConfirmDeleteId(service.id)} title="Eliminar"><Trash2 size={14} /></Button>
                                                             </>

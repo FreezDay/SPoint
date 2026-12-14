@@ -142,6 +142,7 @@ export class ServiceRecordsService {
       paymentBreakdown,
       records: records.map((record) => ({
         ...record,
+        canManage: currentUser.role === 'ADMIN' || record.staffId === currentUser.id,
         ...split(record),
         keepPercent: record.keepPercent !== null && record.keepPercent !== undefined ? Number(record.keepPercent) : null,
         commissionRate: split(record).studioPercent,

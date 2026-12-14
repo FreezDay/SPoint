@@ -45,7 +45,7 @@ function App() {
 
   React.useEffect(() => {
     const fetchProfile = async () => {
-      if (token && !user) {
+      if (token) {
         try {
           const response = await api.get('/auth/profile');
           login(response.data, token); // Update store with user info
