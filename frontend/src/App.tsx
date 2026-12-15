@@ -2,16 +2,17 @@ import React from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import Login from './pages/Login';
 import Register from './pages/Register';
-import ServiceRegister from './pages/ServiceRegisterNoCrm';
-import Earnings from './pages/Earnings';
-import Profile from './pages/Profile';
-import Dashboard from './pages/Dashboard';
-import Staff from './pages/Staff';
 import Layout from './components/Layout';
 import PublicLayout from './components/PublicLayout';
 import api from './lib/api';
 import { useAuthStore } from './store/useAuthStore';
-import Configuration from './pages/admin/Configuration';
+
+const ServiceRegister = React.lazy(() => import('./pages/ServiceRegister'));
+const Earnings = React.lazy(() => import('./pages/Earnings'));
+const Profile = React.lazy(() => import('./pages/Profile'));
+const Dashboard = React.lazy(() => import('./pages/Dashboard'));
+const Staff = React.lazy(() => import('./pages/Staff'));
+const Configuration = React.lazy(() => import('./pages/admin/Configuration'));
 
 // Protected Route Wrapper
 const ProtectedRoute = ({ children, roles }: { children: React.ReactNode, roles?: string[] }) => {
@@ -41,11 +42,11 @@ const ProtectedRoute = ({ children, roles }: { children: React.ReactNode, roles?
 };
 
 function App() {
-  const { user, token, login, logout } = useAuthStore();
+  const { token, login, logout } = useAuthStore();
 
   React.useEffect(() => {
     const fetchProfile = async () => {
-      if (token && !user) {
+      if (token) {
         try {
           const response = await api.get('/auth/profile');
           login(response.data, token); // Update store with user info
@@ -56,10 +57,15 @@ function App() {
       }
     };
     fetchProfile();
-  }, [token, user, login, logout]);
+  }, [token, login, logout]);
 
   return (
     <Router>
+      <React.Suspense fallback={<div className="d-flex justify-content-center align-items-center vh-100">
+        <div className="spinner-border text-primary" role="status">
+          <span className="visually-hidden">Loading...</span>
+        </div>
+      </div>}>
       <Routes>
         {/* Public Routes with PublicLayout */}
         <Route element={<PublicLayout />}>
@@ -90,10 +96,11 @@ function App() {
           <Route path="earnings" element={<ProtectedRoute roles={['ADMIN', 'STAFF']}><Earnings /></ProtectedRoute>} />
           <Route path="profile" element={<ProtectedRoute roles={['ADMIN', 'STAFF']}><Profile /></ProtectedRoute>} />
           <Route path="configuration" element={
-            <ProtectedRoute><Configuration /></ProtectedRoute>
+            <ProtectedRoute roles={['ADMIN']}><Configuration /></ProtectedRoute>
           } />
         </Route>
       </Routes>
+      </React.Suspense>
     </Router>
   );
 }

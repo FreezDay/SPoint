@@ -65,7 +65,7 @@ const Configuration: React.FC = () => {
         <Card className="border-0 shadow-sm rounded-4 mt-4">
             <Card.Body className="p-4">
                 <div className="d-flex gap-2 align-items-center mb-1 text-primary"><Users size={20} /><h2 className="h5 fw-bold mb-0">Equipa</h2></div>
-                <p className="small text-muted mb-4">Profissionais da casa e contas de acesso. O artista que regista os serviços é o Maksym por defeito.</p>
+                <p className="small text-muted mb-4">Profissionais da casa e contas de acesso.</p>
                 <StaffPage embedded />
             </Card.Body>
         </Card>

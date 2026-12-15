@@ -51,7 +51,6 @@ const Layout: React.FC = () => {
             { path: '/register-service', icon: <ClipboardPlus size={20} />, label: 'Registar serviço' },
             { path: '/earnings', icon: <TrendingUp size={20} />, label: 'Ganhos' },
             { path: '/profile', icon: <UserRound size={20} />, label: 'Perfil' },
-            { path: '/configuration', icon: <Settings size={20} />, label: t('settings') },
         ];
 
     return (

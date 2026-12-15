@@ -1,5 +1,5 @@
 {
-  "name": "frontend",
+  "name": "spoint-munitum-frontend",
   "private": true,
   "version": "0.0.0",
   "type": "module",
@@ -27,6 +27,7 @@
     "react-i18next": "^16.5.4",
     "react-router-dom": "^7.13.0",
     "tailwind-merge": "^3.4.0",
+    "vercel": "^69.1.0",
     "xlsx": "^0.18.5",
     "zustand": "^5.0.11"
   },
